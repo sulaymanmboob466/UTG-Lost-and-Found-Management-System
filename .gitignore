@@ -12,6 +12,9 @@ build/
 coverage/
 .vite/
 
+# Uploaded runtime files
+backend/uploads/
+
 # Logs
 *.log
 npm-debug.log*

@@ -4,33 +4,52 @@ This file provides project context, structure, and development rules for contrib
 
 ## 1. Project Overview
 
-The UTG Lost & Found Management System is a MERN stack web application built for the University of The Gambia:
-- **Students** will report lost and found items, search listings, and submit ownership claims.
-- **Faculty Officers** will review claims, verify ownership, and manage item recovery.
+The UTG Lost & Found Management System is a MERN stack web application for the **University of The Gambia (UTG)**:
+- **Students** register with `@utg.edu.gm` emails, verify their email, report lost and found items (with up to 3 validated images), search/filter listings, and submit ownership claims.
+- **Faculty Officers** (provisioned and assigned by admins) confirm physical receipt of found items (`finderHandover`), review claims, verify claimant IDs before releasing items (`ownerHandover`), and monitor faculty workflow summaries.
+- **Administrators (`admin`)** monitor system-wide statistics, oversee all reports/handovers, and create/assign/manage `faculty_officer` accounts.
+
+### Current Scope
+- **Campus:** `Faraba Campus` (`FARABA`)
+- **Faculties / Schools:** `ICT`, `LAW`, `BPA`, `SAS`, `EDUCATION` (defined in `backend/src/config/seedData.js`)
 
 ### Technology Stack
-- **Frontend:** React + Vite (Tailwind CSS to be added for styling)
-- **Backend:** Node.js + Express
-- **Database:** MongoDB + Mongoose (to be added in a later phase)
-- **Auth:** JWT + `bcrypt` (to be added in a later phase)
+- **Frontend:** React 19, Vite 8, React Router 7, Tailwind CSS v4
+- **Backend:** Node.js (ESM), Express 5, Multer, Nodemailer
+- **Database:** MongoDB + Mongoose 9
+- **Auth & Security:** JWT (`jsonwebtoken`) + `bcryptjs` + `RevokedToken` logout revocation
 
 ## 2. Repository Structure
 
 ```text
 UTG-Lost-and-Found/
-├── frontend/               # React + Vite SPA
+├── frontend/
 │   ├── src/
+│   │   ├── assets/             # Official UTG crest (utg-crest.png)
+│   │   ├── components/         # Navbar, Layout, ItemCard, ItemForm, UtgLogo, RouteGuards, etc.
+│   │   ├── context/            # AuthContext.jsx
+│   │   ├── pages/              # Landing, Register, VerifyEmail, Login, Dashboards, Item pages
+│   │   ├── services/           # api.js
+│   │   ├── utils/              # constants.js
 │   │   ├── App.jsx
 │   │   ├── index.css
 │   │   └── main.jsx
+│   ├── .env.example
 │   ├── index.html
 │   ├── package.json
-│   └── vite.config.js      # Proxies /api -> http://localhost:5000
-├── backend/                # Express REST API
+│   └── vite.config.js          # Proxies /api and /uploads -> http://localhost:5000
+├── backend/
 │   ├── src/
-│   │   ├── routes/         # Route modules (e.g., healthRoutes.js)
-│   │   ├── app.js          # Express configuration & route mounting
-│   │   └── server.js       # Environment loading & HTTP listener
+│   │   ├── config/             # db.js, seed.js, seedData.js, utgConfig.js
+│   │   ├── controllers/        # auth, admin, item, claim, handover, lookup, summary
+│   │   ├── middleware/         # authMiddleware.js, uploadMiddleware.js
+│   │   ├── models/             # Campus, Claim, Faculty, Item, RevokedToken, User
+│   │   ├── routes/             # admin, auth, claim, health, item, lookup, officer
+│   │   ├── services/           # emailService.js
+│   │   ├── utils/              # itemTransitions, scopeUtils, tokenUtils, validateCampusFaculty
+│   │   ├── app.js              # Express configuration & route mounting
+│   │   └── server.js           # dotenv loading, DB connection & HTTP listener
+│   ├── tests/                  # node --test integration suites (auth, items, claims, handover)
 │   ├── .env.example
 │   └── package.json
 ├── AGENTS.md
@@ -38,37 +57,32 @@ UTG-Lost-and-Found/
 └── .gitignore
 ```
 
-As features are added, organize code cleanly by responsibility:
-- **Backend:** `src/config/`, `src/models/`, `src/controllers/`, `src/routes/`, `src/middleware/`
-- **Frontend:** `src/components/`, `src/pages/`, `src/services/`, `src/context/` (or `src/hooks/`)
-
 ## 3. Development Rules & Conventions
 
 1. **Keep Frontend & Backend Decoupled:**
    - Do not mix frontend and backend dependencies in a root `package.json`.
-   - Communicate strictly over `/api/*` JSON endpoints.
+   - Communicate strictly over `/api/*` JSON (or `multipart/form-data` for image uploads) endpoints.
 
 2. **Module System:**
    - Both `frontend/` and `backend/` use ES Modules (`"type": "module"`). Use `import`/`export` syntax consistently and include `.js` extensions on relative imports in `backend/`.
 
 3. **Express App vs. Server Separation:**
    - Keep Express middleware and route registration in `backend/src/app.js`.
-   - Keep `dotenv` initialization and `app.listen(...)` in `backend/src/server.js` so `app` can be imported directly for testing without binding a port.
+   - Keep `dotenv` initialization, `connectDB()`, and `app.listen(...)` in `backend/src/server.js` so `app` can be imported directly for testing without binding a port.
 
 4. **Environment & Secrets:**
-   - Never commit `.env` files, credentials, JWT secrets, or MongoDB URIs.
-   - Always document new environment variables in `backend/.env.example`.
+   - Never commit `.env` files, `backend/uploads/`, `frontend/dist/`, credentials, JWT secrets, SMTP passwords, or MongoDB URIs.
+   - Document any new backend env vars in `backend/.env.example` and frontend env vars in `frontend/.env.example`.
 
-5. **Scope & Incremental Delivery:**
-   - Implement only the requested phase or feature. Do not add placeholder authentication, unused database models, or speculative dashboards ahead of schedule.
-   - Inspect existing files before modifying or replacing them.
+5. **Security, Roles & Workflow Integrity:**
+   - Enforce `@utg.edu.gm` (via `UTG_EMAIL_DOMAIN`) and email verification (`isVerified === true`) on student accounts; never allow self-registration as `faculty_officer` or `admin`.
+   - Enforce three-role RBAC (`student`, `faculty_officer`, `admin`) and faculty scoping (`isAssignedToItemFaculty`) on protected endpoints.
+   - Preserve separate `finderHandover` and `ownerHandover` records and validate transitions via `backend/src/utils/itemTransitions.js`.
+   - Validate uploaded images via Multer + magic-byte checks (JPEG/PNG/WebP only, max 3 images, 3MB each).
 
-6. **Security & Validation (For Upcoming Phases):**
-   - Hash passwords with `bcrypt` and verify JWTs in dedicated auth middleware.
-   - Enforce role-based access control (`student` vs. `faculty_officer`) on protected endpoints.
-   - Validate and sanitize request payloads before writing to MongoDB.
-
-7. **Verification Before Finishing:**
-   - Run `npm run build` in `frontend/` after frontend changes.
-   - Start or import-check `backend/src/app.js` and verify `/api/health` (and any new endpoints) after backend changes.
-   - Update `README.md` and `AGENTS.md` if scripts, endpoints, or folder layouts change.
+6. **Development Commands & Verification:**
+   - **Seed database (`backend/`):** `npm run seed`
+   - **Run backend tests (`backend/`):** `npm test` (requires MongoDB Atlas access; uses isolated test DBs)
+   - **Run dev servers:** `npm run dev` in `backend/` and `npm run dev` in `frontend/`
+   - **Build frontend (`frontend/`):** `npm run build`
+   - Update `README.md` and `AGENTS.md` whenever scripts, endpoints, env vars, or folder layouts change.
