@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
+import { createCorsOptions } from './config/corsConfig.js';
 import healthRoutes from './routes/healthRoutes.js';
 import lookupRoutes from './routes/lookupRoutes.js';
 import authRoutes from './routes/authRoutes.js';
@@ -16,8 +17,7 @@ const uploadsRoot = path.resolve(__dirname, '../uploads');
 
 const app = express();
 
-const clientOrigin = process.env.CLIENT_ORIGIN || 'http://localhost:5173';
-app.use(cors({ origin: clientOrigin }));
+app.use(cors(createCorsOptions()));
 app.use(express.json());
 
 app.use(
